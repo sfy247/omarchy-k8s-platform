@@ -40,6 +40,10 @@ networkPolicy:
 route:
   enabled: false
   hostname: ""          # set per environment by the ApplicationSet
+  # Public name through the Cloudflare tunnel, behind Cloudflare Access; set
+  # by the ApplicationSet when the lab has a public domain, empty otherwise
+  publicHostname: ""
+  publicSectionName: public
   gateway:
     name: shared
     namespace: gateway

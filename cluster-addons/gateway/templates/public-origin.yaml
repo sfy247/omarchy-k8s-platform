@@ -1,0 +1,103 @@
+{{- if .Values.public.enabled }}
+# Origin TLS for the public listener. The Cloudflare tunnel connector is its
+# only client and trusts only this CA (its own Certificate carries ca.crt).
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: {{ .Values.public.issuer }}-bootstrap
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .Values.public.issuer }}-ca
+  # ClusterIssuers read their CA from cert-manager's namespace
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: Public origin CA
+  secretName: {{ .Values.public.issuer }}-ca
+  duration: 87600h # 10 years
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    kind: ClusterIssuer
+    name: {{ .Values.public.issuer }}-bootstrap
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: {{ .Values.public.issuer }}
+spec:
+  ca:
+    secretName: {{ .Values.public.issuer }}-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .Values.gatewayName }}-public-tls
+spec:
+  secretName: {{ .Values.gatewayName }}-public-tls
+  dnsNames:
+    - {{ printf "*.%s" .Values.public.domain | quote }}
+  issuerRef:
+    kind: ClusterIssuer
+    name: {{ .Values.public.issuer }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+---
+# Stable name for the tunnel connector to reach (Envoy names its own Service
+# with a hash). ClusterIP only: never published on a node or host port.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.public.issuer }}
+  namespace: {{ .Values.envoyNamespace }}
+spec:
+  type: ClusterIP
+  selector:
+    gateway.envoyproxy.io/owning-gateway-name: {{ .Values.gatewayName }}
+    gateway.envoyproxy.io/owning-gateway-namespace: {{ .Release.Namespace }}
+  ports:
+    - name: https
+      port: {{ .Values.public.port }}
+      targetPort: {{ .Values.public.port }}
+      protocol: TCP
+{{- end }}
+{{- if .Values.public.enabled }}
+---
+# The public listener only accepts the tunnel connector. Every other Envoy
+# port stays open as before (ports below), so nothing else changes.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Values.gatewayName }}-public
+  namespace: {{ .Values.envoyNamespace }}
+spec:
+  podSelector:
+    matchLabels:
+      gateway.envoyproxy.io/owning-gateway-name: {{ .Values.gatewayName }}
+      gateway.envoyproxy.io/owning-gateway-namespace: {{ .Release.Namespace }}
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        {{- range .Values.public.envoyPorts }}
+        - { port: {{ . }}, protocol: TCP }
+        {{- end }}
+        {{- if .Values.ingest.enabled }}
+        - { port: {{ .Values.ingest.port }}, protocol: TCP }
+        {{- end }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.public.connectorNamespace }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: cloudflared
+      ports:
+        - { port: {{ .Values.public.port }}, protocol: TCP }
+{{- end }}

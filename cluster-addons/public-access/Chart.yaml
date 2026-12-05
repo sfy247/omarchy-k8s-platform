@@ -1,0 +1,5 @@
+apiVersion: v2
+name: public-access
+description: Cloudflare tunnel connector, the lab's only way in from the internet
+type: application
+version: 0.1.0

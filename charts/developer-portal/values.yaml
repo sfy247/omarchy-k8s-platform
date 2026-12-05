@@ -1,6 +1,8 @@
 # Set per cluster by the ApplicationSet from Argo CD cluster annotations
 route:
   hostname: ""
+  publicHostname: ""    # through the Cloudflare tunnel, when the lab has a public domain
+  publicSectionName: public
   gateway:
     name: shared
     namespace: gateway

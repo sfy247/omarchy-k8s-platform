@@ -1,10 +1,12 @@
 # Set per cluster by the ApplicationSet from Argo CD cluster annotations
 grafanaHostname: ""          # e.g. grafana.<domain>
+grafanaPublicHostname: ""    # public name through the Cloudflare tunnel; empty = none
 
 gateway:
   name: shared
   namespace: gateway
   httpsSection: https
+  publicSection: public       # Cloudflare tunnel listener (when the lab has a public domain)
   ingestSection: ingest       # mTLS listener agents push to
 
 # Secrets written by the provisioning tooling

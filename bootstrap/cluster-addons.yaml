@@ -9,6 +9,7 @@
 #   lab/argocd-route             "true" on the hub: route Argo CD through the gateway
 #   lab/domain                   the cluster's DNS suffix (argocd.<domain> on the hub)
 #   lab/ingest-*                 the hub's mTLS telemetry listener (enabled on the hub)
+#   lab/public-domain            public domain on Cloudflare; empty = no public access
 #   lab/observability-*          where this cluster's agents push telemetry
 ---
 # Add-ons are cluster infrastructure (CRDs, webhooks, cluster roles), so this
@@ -140,6 +141,11 @@ spec:
               value: '{{index .metadata.annotations "lab/ingest-hostname"}}'
             - name: ingest.nodePort
               value: '{{index .metadata.annotations "lab/ingest-node-port"}}'
+            # Public listener for the Cloudflare tunnel; empty domain = off
+            - name: public.enabled
+              value: '{{ ne (index .metadata.annotations "lab/public-domain") "" }}'
+            - name: public.domain
+              value: '{{index .metadata.annotations "lab/public-domain"}}'
       destination:
         name: '{{.name}}'
         namespace: gateway
@@ -237,3 +243,64 @@ spec:
           labels:
             pod-security.kubernetes.io/enforce: privileged
             pod-security.kubernetes.io/warn: baseline
+---
+# Cloudflare tunnel connector, only on clusters labelled public-access=enabled
+# (set by the provisioning tooling once the tunnel exists and its token is in
+# the public-access namespace). Its own project: one namespace, a few kinds.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: public-access
+  namespace: argocd
+spec:
+  description: Cloudflare tunnel connector (the lab's only way in from the internet)
+  sourceRepos:
+    - https://github.com/sfy247/omarchy-k8s-platform.git
+  destinations:
+    - { name: "*", namespace: public-access }
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - { group: apps, kind: Deployment }
+    - { group: policy, kind: PodDisruptionBudget }
+    - { group: networking.k8s.io, kind: NetworkPolicy }
+    - { group: cert-manager.io, kind: Certificate }
+    - { group: monitoring.coreos.com, kind: PodMonitor }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: public-access
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels: { public-access: enabled }
+  template:
+    metadata:
+      name: 'public-access-{{.name}}'
+      labels: { app.kubernetes.io/part-of: public-access }
+      # Unpublishing must stop the connector, not orphan it
+      finalizers: [resources-finalizer.argocd.argoproj.io]
+    spec:
+      project: public-access
+      source:
+        repoURL: https://github.com/sfy247/omarchy-k8s-platform.git
+        targetRevision: main
+        path: cluster-addons/public-access
+        helm:
+          releaseName: public-access
+          parameters:
+            - name: image.tag
+              value: 2026.11.1@sha256:e613aadbc2d9511785d2e67a86b0c8ac18dd63a3f9af0d06faf04cbfdcb35f2d
+      destination:
+        name: '{{.name}}'
+        namespace: public-access
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [SkipDryRunOnMissingResource=true]
+        retry:
+          limit: 20
+          backoff: { duration: 10s, factor: 2, maxDuration: 3m }

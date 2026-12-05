@@ -1,0 +1,34 @@
+# Cloudflare tunnel connector (cloudflared). It dials out to Cloudflare; nothing
+# dials in. Which public hostnames exist, where they go and who may use them
+# (Cloudflare Access) is configured on the Cloudflare side by the provisioning
+# tooling, which also writes the tunnel token into Secret <tokenSecret>.
+# Traffic it receives goes to one place only: the gateway's public listener.
+
+image:
+  repository: cloudflare/cloudflared
+  tag: ""             # pinned in bootstrap/cluster-addons.yaml
+  pullPolicy: IfNotPresent
+
+replicas: 2
+tokenSecret: cloudflared-token
+
+# Where tunnel traffic goes: the gateway's public listener (cluster-addons/gateway)
+origin:
+  namespace: envoy-gateway-system
+  gateway: shared         # Envoy pods are labelled with their Gateway's name
+  service: public-origin
+  port: 8443
+  issuer: public-origin   # its CA; the connector trusts only this
+
+# Cloudflare's edge: tunnels use port 7844 (QUIC on UDP, HTTP/2 on TCP).
+# Private ranges are excluded so the connector can't reach anything local.
+edge:
+  port: 7844
+  except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
+
+metricsPort: 2000
+observabilityNamespace: observability
+
+resources:
+  requests: { cpu: 10m, memory: 32Mi }
+  limits: { memory: 128Mi }

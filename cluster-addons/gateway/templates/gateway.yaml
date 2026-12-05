@@ -41,6 +41,20 @@ spec:
       allowedRoutes:
         namespaces:
           from: All
+    {{- if .Values.public.enabled }}
+    # Public traffic from the Cloudflare tunnel connector only
+    - name: public
+      protocol: HTTPS
+      port: {{ .Values.public.port }}
+      hostname: {{ printf "*.%s" (required "public.domain is required when public.enabled" .Values.public.domain) | quote }}
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: {{ .Values.gatewayName }}-public-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    {{- end }}
     {{- if .Values.ingest.enabled }}
     # Telemetry ingest; client certificates required (ClientTrafficPolicy below)
     - name: ingest

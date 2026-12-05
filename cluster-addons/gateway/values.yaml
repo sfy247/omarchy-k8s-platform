@@ -41,3 +41,18 @@ argocdRoute:
   namespace: argocd
   service: argocd-server
   port: 80
+
+# Public entrance for the Cloudflare tunnel (cluster-addons/public-access).
+# A listener for *.<public domain>, reached only from inside the cluster
+# through the public-origin Service; routes opt in with sectionName "public".
+# TLS from a private CA of its own (the lab CA is name-constrained to the lab
+# domain), trusted only by the tunnel connector.
+public:
+  enabled: false
+  domain: ""          # from the cluster's lab/public-domain annotation
+  port: 8443
+  issuer: public-origin
+  # The only pods allowed to reach the public listener (NetworkPolicy)
+  connectorNamespace: public-access
+  # Envoy's container ports: 80/443 listeners bind at +10000, metrics, readiness
+  envoyPorts: [10080, 10443, 19001, 19003]

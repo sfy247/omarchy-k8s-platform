@@ -45,6 +45,9 @@ spec:
               value: "true"
             - name: route.hostname
               value: '{{.path.basename}}.{{index .metadata.annotations "lab/domain"}}'
+            # <app><suffix>, e.g. <app>-dev.<public domain>; empty when the lab has none
+            - name: route.publicHostname
+              value: '{{ with index .metadata.annotations "lab/public-app-suffix" }}{{ $.path.basename }}{{ . }}{{ end }}'
       destination:
         name: '{{.name}}'
         namespace: hello-world

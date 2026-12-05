@@ -31,6 +31,9 @@ spec:
           parameters:
             - name: route.hostname
               value: '{{index .metadata.annotations "lab/portal-hostname"}}'
+            # Through the Cloudflare tunnel; empty when the lab has no public domain
+            - name: route.publicHostname
+              value: '{{index .metadata.annotations "lab/public-portal-hostname"}}'
       destination:
         name: '{{.name}}'
         namespace: developer-portal

@@ -13,3 +13,22 @@ spec:
     - backendRefs:
         - name: {{ .Release.Name }}-backstage
           port: 7007
+{{- if .Values.route.publicHostname }}
+---
+# The portal on its public name: only the tunnel connector reaches this listener
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: backstage-public
+spec:
+  parentRefs:
+    - name: {{ .Values.route.gateway.name }}
+      namespace: {{ .Values.route.gateway.namespace }}
+      sectionName: {{ .Values.route.publicSectionName }}
+  hostnames:
+    - {{ .Values.route.publicHostname | quote }}
+  rules:
+    - backendRefs:
+        - name: {{ .Release.Name }}-backstage
+          port: 7007
+{{- end }}

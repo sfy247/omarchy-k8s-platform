@@ -1,0 +1,44 @@
+# Default-deny. In: metrics from the observability agents only. Out: DNS,
+# Cloudflare's edge on the tunnel port, and the gateway's public listener.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cloudflared
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cloudflared
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.observabilityNamespace }}
+      ports:
+        - { port: {{ .Values.metricsPort }}, protocol: TCP }
+  egress:
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              {{- toYaml .Values.edge.except | nindent 14 }}
+      ports:
+        - { port: {{ .Values.edge.port }}, protocol: UDP }
+        - { port: {{ .Values.edge.port }}, protocol: TCP }
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.origin.namespace }}
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-name: {{ .Values.origin.gateway }}
+      ports:
+        - { port: {{ .Values.origin.port }}, protocol: TCP }

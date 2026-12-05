@@ -29,11 +29,13 @@ spec:
           releaseName: observability
           valuesObject:
             grafanaHostname: '{{index .metadata.annotations "lab/grafana-hostname"}}'
+            grafanaPublicHostname: '{{index .metadata.annotations "lab/public-grafana-hostname"}}'
             kube-prometheus-stack:
               grafana:
                 grafana.ini:
                   server:
-                    root_url: 'https://{{index .metadata.annotations "lab/grafana-hostname"}}'
+                    # The public URL when the lab has one, so links and redirects work for everyone
+                    root_url: '{{index .metadata.annotations "lab/grafana-root-url"}}'
       destination:
         name: '{{.name}}'
         namespace: observability
