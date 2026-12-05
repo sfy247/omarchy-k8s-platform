@@ -7,6 +7,12 @@ image:
   # Images are side-loaded into kind, so never pull from a registry
   pullPolicy: IfNotPresent
 
+# Registry login for private images (ghcr.io), written into the namespace by
+# the provisioning tooling. A missing Secret is ignored: public and
+# side-loaded images still pull without it.
+imagePullSecrets:
+  - name: registry-pull
+
 containerPort: 8080
 
 service:
